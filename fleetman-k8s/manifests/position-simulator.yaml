@@ -1,0 +1,60 @@
+---
+# Simulateur de positions : Deployment + Service interne (ClusterIP)
+# 1 seul replica : deux simulateurs enverraient chacun leurs positions
+# pour les memes vehicules (trajets en double).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleetman-position-simulator
+  labels:
+    app: fleetman-position-simulator
+    projet: fleetman
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fleetman-position-simulator
+  template:
+    metadata:
+      labels:
+        app: fleetman-position-simulator
+        projet: fleetman
+    spec:
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: position-simulator
+          image: supinfo4kube/position-simulator:1.0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: production-microservice
+          resources:
+            requests:
+              cpu: 100m
+              memory: 250Mi
+---
+# Le simulateur n'est appele par personne (il ne fait qu'envoyer vers la queue),
+# mais le sujet demande un Service par Deployment : ClusterIP, jamais expose.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleetman-position-simulator
+  labels:
+    app: fleetman-position-simulator
+    projet: fleetman
+spec:
+  type: ClusterIP
+  selector:
+    app: fleetman-position-simulator
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

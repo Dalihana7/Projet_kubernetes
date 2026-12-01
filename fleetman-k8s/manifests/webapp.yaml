@@ -1,0 +1,71 @@
+---
+# Application web (nginx + front) : seul composant expose a l'exterieur.
+# Deployment (2 replicas, un par worker) + Service externe (NodePort 30080)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleetman-webapp
+  labels:
+    app: fleetman-webapp
+    projet: fleetman
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: fleetman-webapp
+  template:
+    metadata:
+      labels:
+        app: fleetman-webapp
+        projet: fleetman
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: fleetman-webapp
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: webapp
+          image: supinfo4kube/web-app:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            tcpSocket:
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 50Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleetman-webapp
+  labels:
+    app: fleetman-webapp
+    projet: fleetman
+spec:
+  type: NodePort
+  selector:
+    app: fleetman-webapp
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 30080

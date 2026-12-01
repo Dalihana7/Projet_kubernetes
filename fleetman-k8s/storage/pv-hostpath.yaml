@@ -1,0 +1,21 @@
+---
+# PersistentVolume pour tester en local (Docker Desktop, 1 seul noeud).
+# Meme principe que dans le cours : dossier sur le noeud.
+# NE PAS utiliser sur le cluster a 3 noeuds : les donnees resteraient
+# sur un seul worker et seraient perdues pour MongoDB si ce worker tombe.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mongo-pv
+  labels:
+    projet: fleetman
+spec:
+  storageClassName: fleetman-storage
+  capacity:
+    storage: 2Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /var/lib/fleetman-mongo
+    type: DirectoryOrCreate

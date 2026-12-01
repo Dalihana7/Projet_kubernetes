@@ -1,0 +1,21 @@
+---
+# PersistentVolume pour le cluster kubeadm (1 master + 2 workers).
+# Les donnees sont sur un partage NFS heberge par le master : si un worker tombe,
+# MongoDB redemarre sur l'autre worker et retrouve ses donnees.
+# A ADAPTER : remplacer 192.168.56.10 par l'IP du master.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mongo-pv
+  labels:
+    projet: fleetman
+spec:
+  storageClassName: fleetman-storage
+  capacity:
+    storage: 2Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  nfs:
+    server: 192.168.56.10
+    path: /srv/nfs/mongo

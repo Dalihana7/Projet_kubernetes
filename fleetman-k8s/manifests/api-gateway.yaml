@@ -1,0 +1,73 @@
+---
+# API Gateway : point d'entree de l'application web vers le tracker.
+# Deployment (2 replicas, un par worker) + Service interne (ClusterIP)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleetman-api-gateway
+  labels:
+    app: fleetman-api-gateway
+    projet: fleetman
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: fleetman-api-gateway
+  template:
+    metadata:
+      labels:
+        app: fleetman-api-gateway
+        projet: fleetman
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: fleetman-api-gateway
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: api-gateway
+          image: supinfo4kube/api-gateway:1.0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: production-microservice
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 250Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleetman-api-gateway
+  labels:
+    app: fleetman-api-gateway
+    projet: fleetman
+spec:
+  type: ClusterIP
+  selector:
+    app: fleetman-api-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

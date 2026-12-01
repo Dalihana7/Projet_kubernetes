@@ -1,0 +1,68 @@
+---
+# File de messages ActiveMQ : Deployment + Service interne (ClusterIP)
+# 1 seul replica : deux brokers independants derriere le meme Service
+# se partageraient les messages au hasard. On mise sur un redemarrage rapide.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleetman-queue
+  labels:
+    app: fleetman-queue
+    projet: fleetman
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fleetman-queue
+  template:
+    metadata:
+      labels:
+        app: fleetman-queue
+        projet: fleetman
+    spec:
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: queue
+          image: supinfo4kube/queue:1.0.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: admin
+              containerPort: 8161
+            - name: openwire
+              containerPort: 61616
+          readinessProbe:
+            tcpSocket:
+              port: 61616
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 300Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleetman-queue
+  labels:
+    app: fleetman-queue
+    projet: fleetman
+spec:
+  type: ClusterIP
+  selector:
+    app: fleetman-queue
+  ports:
+    - name: admin
+      port: 8161
+      targetPort: 8161
+    - name: openwire
+      port: 61616
+      targetPort: 61616

@@ -1,0 +1,111 @@
+---
+# Isolation reseau : par defaut, aucun pod du projet n'accepte de trafic entrant.
+# On ouvre ensuite uniquement les flux necessaires :
+#   navigateur -> webapp -> api-gateway -> position-tracker -> mongodb
+#   position-simulator -> queue <- position-tracker
+# Necessite un CNI qui applique les NetworkPolicies (Calico sur le cluster kubeadm).
+# Sur Docker Desktop elles sont acceptees mais ignorees (pas d'effet).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleetman-deny-all-ingress
+spec:
+  podSelector:
+    matchLabels:
+      projet: fleetman
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleetman-webapp-allow-public
+spec:
+  podSelector:
+    matchLabels:
+      app: fleetman-webapp
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleetman-api-gateway-allow-webapp
+spec:
+  podSelector:
+    matchLabels:
+      app: fleetman-api-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: fleetman-webapp
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleetman-position-tracker-allow-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app: fleetman-position-tracker
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: fleetman-api-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleetman-queue-allow-producers-consumers
+spec:
+  podSelector:
+    matchLabels:
+      app: fleetman-queue
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: fleetman-position-simulator
+        - podSelector:
+            matchLabels:
+              app: fleetman-position-tracker
+      ports:
+        - protocol: TCP
+          port: 61616
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleetman-mongodb-allow-tracker
+spec:
+  podSelector:
+    matchLabels:
+      app: fleetman-mongodb
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: fleetman-position-tracker
+      ports:
+        - protocol: TCP
+          port: 27017

@@ -1,0 +1,74 @@
+---
+# Position tracker : consomme la queue, ecrit dans MongoDB, expose une API REST.
+# Deployment (2 replicas, un par worker) + Service interne (ClusterIP)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleetman-position-tracker
+  labels:
+    app: fleetman-position-tracker
+    projet: fleetman
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: fleetman-position-tracker
+  template:
+    metadata:
+      labels:
+        app: fleetman-position-tracker
+        projet: fleetman
+    spec:
+      # On demande a Kubernetes de mettre les 2 replicas sur 2 noeuds differents
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: fleetman-position-tracker
+      tolerations:
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: position-tracker
+          image: supinfo4kube/position-tracker:1.0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: production-microservice
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 250Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleetman-position-tracker
+  labels:
+    app: fleetman-position-tracker
+    projet: fleetman
+spec:
+  type: ClusterIP
+  selector:
+    app: fleetman-position-tracker
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
